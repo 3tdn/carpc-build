@@ -1,0 +1,57 @@
+# =============================================================================
+#  carpc-backend.service - Systemd unit template
+#
+#  DO NOT edit the ${...} placeholders; install.sh substitutes them via envsubst
+#  before copying this file to /etc/systemd/system/.
+# =============================================================================
+
+[Unit]
+Description=CarPC HMI Backend (FastAPI / uvicorn)
+Documentation=https://github.com/lts/carpc-backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=${SERVICE_USER}
+Group=${SERVICE_GROUP}
+
+WorkingDirectory=${BACKEND_DIR}
+
+# Optional: drop a .env file in the backend directory for runtime secrets.
+# EnvironmentFile=-${BACKEND_DIR}/.env
+
+ExecStart=${VENV_DIR}/bin/uvicorn src.api.app:app \
+    --host ${BACKEND_HOST} \
+    --port ${BACKEND_PORT} \
+    --workers ${BACKEND_WORKERS} \
+    --no-access-log
+
+ExecReload=/bin/kill -HUP $MAINPID
+
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Stdio -> systemd journal
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=carpc-backend
+
+# Files created by the service (sqlite db, logs) are owner+group only
+UMask=0027
+
+# ── Hardening ─────────────────────────────────────────────────────────────────
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Only grant write access to the backend directory; frontend is read-only at runtime.
+ReadWritePaths=${BACKEND_DIR}
+PrivateTmp=yes
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+
+[Install]
+WantedBy=multi-user.target

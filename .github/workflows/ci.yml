@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "dev*"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ShellCheck
+        run: sudo apt-get install -y shellcheck
+
+      - name: Lint install.sh
+        run: shellcheck -S warning install.sh
+
+  validate-templates:
+    name: Validate deploy templates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check envsubst placeholders are documented in config.env
+        run: |
+          # Extract all ${VAR} placeholders used in deploy/ templates
+          USED=$(grep -ohE '\$\{[A-Z_]+\}' deploy/carpc-backend.service deploy/carpc-nginx.conf \
+                 | sort -u | tr -d '${}')
+
+          # Extract all variable names defined in config.env
+          DEFINED=$(grep -E '^[A-Z_]+=' config.env | cut -d= -f1 | sort -u)
+
+          MISSING=""
+          for var in $USED; do
+            echo "$DEFINED" | grep -q "^${var}$" || MISSING="${MISSING} ${var}"
+          done
+
+          if [[ -n "$MISSING" ]]; then
+            echo "::error::Template variables not defined in config.env:${MISSING}"
+            exit 1
+          fi
+          echo "All template variables are defined in config.env."
